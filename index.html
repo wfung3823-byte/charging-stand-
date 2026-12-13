@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Charging Stand</title>
+<meta name="claude:search" content="A dock-style dashboard for a phone charging stand. It shows a large clock, the battery percentage as a rising fill, an estimated time to full charge, and a grid of links each person can edit. Includes setup steps for an iPhone NFC Shortcut. Similar to a bedside smart clock or StandBy mode.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300;12..96,600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0f1a24;--fill:#1d6b58;--ink:#eef3ef;--mute:#8fa59b;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.16);--accent:#e8b44c;--f:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a24;--fill:#1d6b58;--ink:#eef3ef}}
+@media(prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#eef3ef;--fill:#b4dccd;--ink:#10211a;--mute:#4d6b5e;--card:rgba(0,0,0,.05);--line:rgba(0,0,0,.18);--accent:#8a5a00}}
+:root[data-theme="dark"]{--bg:#0f1a24;--fill:#1d6b58;--ink:#eef3ef}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f);overflow:hidden}
+#level{position:fixed;left:0;right:0;bottom:0;height:0;background:var(--fill);transition:height 1.2s ease;z-index:0}
+main{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;padding:20px 24px 16px;max-width:900px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:flex-start}
+#clock{font-size:clamp(64px,19vw,150px);font-weight:300;line-height:.95;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#date{color:var(--mute);margin-top:6px;font-size:1.05rem}
+button{font:inherit;color:inherit;cursor:pointer}
+.icon{background:var(--card);border:1px solid var(--line);border-radius:50%;width:44px;height:44px;font-size:1.2rem}
+.mid{margin:auto 0}
+#pct{font-size:clamp(72px,24vw,190px);font-weight:600;line-height:.9;letter-spacing:-.04em}
+#pct small{font-size:.4em;font-weight:300;margin-left:4px}
+#status{font-size:1.2rem;margin-top:10px}
+#note{color:var(--mute);font-size:.9rem;margin-top:4px}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.links a{display:block;padding:14px 12px;text-align:center;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.links a:active{border-color:var(--accent)}
+#panel{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;padding:calc(20px + env(safe-area-inset-top,0px)) 24px calc(30px + env(safe-area-inset-bottom,0px));display:none}
+#panel.open{display:block}
+#panel .in{max-width:640px;margin:0 auto}
+h2{font-size:1.5rem;margin:0 0 16px}
+h3{font-size:1.05rem;margin:26px 0 10px}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0}
+input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-width:0}
+input[type=range]{padding:0;flex:1}
+.row{display:flex;gap:8px;margin:8px 0;align-items:center}
+.row input{flex:1}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 14px}
+.primary{background:var(--accent);color:#10211a;border-color:var(--accent);font-weight:600}
+ol{padding-left:20px;line-height:1.55}
+code{background:var(--card);padding:2px 6px;border-radius:5px;word-break:break-all}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#level{transition:none}}
+</style>
+</head>
+<body>
+<div id="level"></div>
+<main>
+  <div class="top">
+    <div><div id="clock">--:--</div><div id="date"></div></div>
+    <button class="icon" id="gear" aria-label="Open settings">⚙</button>
+  </div>
+  <div class="mid">
+    <div id="pct">--<small>%</small></div>
+    <div id="status">Waiting for battery level</div>
+    <div id="note"></div>
+  </div>
+  <nav class="links" id="links" aria-label="Your links"></nav>
+</main>
+
+<section id="panel" aria-label="Settings">
+<div class="in">
+  <h2>Settings</h2>
+  <label>24-hour clock <input type="checkbox" id="h24"></label>
+  <label>Charging speed
+    <select id="speed"><option value="1.8">Slow (old charger)</option><option value="1" selected>Normal</option><option value="0.7">Fast (MagSafe / 20W+)</option></select>
+  </label>
+  <label>Try a battery level <input type="range" id="demo" min="1" max="100" value="40"></label>
+
+  <h3>Your links</h3>
+  <div id="edit"></div>
+  <div class="row"><input id="ln" placeholder="Name" maxlength="20" aria-label="Link name"><input id="lu" placeholder="https://…" inputmode="url" aria-label="Link address"><button class="pill primary" id="add">Add</button></div>
+  <div id="err" style="color:var(--accent)"></div>
+
+  <h3>Set up the iPhone tap</h3>
+  <ol>
+    <li>Host this page and note its address. Write it to your NFC tag as a URL.</li>
+    <li>Open Shortcuts, then Automation, then New Automation, then NFC. Tap Scan and hold the phone to the stand.</li>
+    <li>Add the action <b>Get Battery Level</b>, then <b>Open URLs</b> with <code>https://YOUR-SITE/?b=</code> followed by the Battery Level variable.</li>
+    <li>Pick how it behaves with <b>Ask Before Running</b>: turn it on for a notification, off to always open, and switch the automation off to never open.</li>
+  </ol>
+  <p style="color:var(--mute)">Safari can’t read the battery itself, so the percentage comes from the Shortcut and then counts up with an estimate. Chrome on Android reads it live.</p>
+  <div class="row"><button class="pill primary" id="close">Done</button></div>
+</div>
+</section>
+
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var KEY="stand-v1",S={h24:false,speed:1,links:[
+ {n:"Spotify",u:"https://open.spotify.com"},{n:"Weather",u:"https://weather.com"},
+ {n:"Google Maps",u:"https://maps.google.com"},{n:"Calendar",u:"https://calendar.google.com"}]};
+try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p&&typeof p==="object")S=Object.assign(S,p)}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+var base=null; // {p, t}
+var q=new URLSearchParams(location.search);
+if(q.has("b")){var v=parseFloat(q.get("b"));if(isFinite(v)){if(v<=1&&v>0)v*=100;base={p:Math.min(100,Math.max(0,v)),t:Date.now()}}}
+
+function slow(p){return (p<80?0.55:1.6)*S.speed} // minutes per percent
+function advance(p,m){while(m>0&&p<100){var c=slow(p);if(m>=c){m-=c;p++}else{p+=m/c;m=0}}return Math.min(100,p)}
+function toFull(p){var m=0;while(p<100){m+=slow(p)*(Math.min(100,Math.floor(p)+1)-p);p=Math.floor(p)+1}return m}
+function fmt(m){m=Math.round(m);var h=Math.floor(m/60),r=m%60;return h?h+" h "+r+" min":r+" min"}
+
+function render(){
+  var d=new Date();
+  $("clock").textContent=d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit",hour12:!S.h24}).replace(/\s?[AP]M/i,"");
+  $("date").textContent=d.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"});
+  if(!base){return}
+  var cur=advance(base.p,(Date.now()-base.t)/60000);
+  var shown=Math.floor(cur+0.0001);
+  $("pct").innerHTML=shown+"<small>%</small>";
+  $("level").style.height=cur+"%";
+  $("status").textContent=cur>=99.5?"Fully charged":"Full in about "+fmt(toFull(cur));
+  $("note").textContent=live?"Live battery reading":"Estimated from your last reading";
+}
+
+var live=false;
+if(navigator.getBattery){navigator.getBattery().then(function(b){
+  function u(){live=true;var m=b.charging&&isFinite(b.chargingTime)?b.chargingTime/60:null;
+    base={p:b.level*100,t:Date.now()};
+    if(m!==null){/* trust the device's own estimate */ S._dev=m}
+    render()}
+  b.addEventListener("levelchange",u);b.addEventListener("chargingchange",u);u();
+}).catch(function(){})}
+
+function renderLinks(){
+  var nav=$("links");nav.textContent="";
+  S.links.forEach(function(l){var a=document.createElement("a");a.href=l.u;a.textContent=l.n;a.target="_blank";a.rel="noopener";nav.appendChild(a)});
+  var ed=$("edit");ed.textContent="";
+  S.links.forEach(function(l,i){
+    var r=document.createElement("div");r.className="row";
+    var s=document.createElement("span");s.style.flex="1";s.textContent=l.n;
+    var up=document.createElement("button");up.className="pill";up.textContent="↑";up.setAttribute("aria-label","Move "+l.n+" up");
+    up.onclick=function(){if(i>0){var t=S.links[i-1];S.links[i-1]=S.links[i];S.links[i]=t;save();renderLinks()}};
+    var rm=document.createElement("button");rm.className="pill";rm.textContent="Remove";rm.setAttribute("aria-label","Remove "+l.n);
+    rm.onclick=function(){S.links.splice(i,1);save();renderLinks()};
+    r.appendChild(s);r.appendChild(up);r.appendChild(rm);ed.appendChild(r)});
+}
+$("add").onclick=function(){
+  var n=$("ln").value.trim(),u=$("lu").value.trim();
+  if(u&&!/^[a-z]+:\/\//i.test(u))u="https://"+u;
+  if(!n||!/^https?:\/\/.+\..+/i.test(u)){$("err").textContent="Enter a name and a web address that starts with http or https.";return}
+  if(S.links.length>=8){$("err").textContent="You can have up to 8 links. Remove one first.";return}
+  S.links.push({n:n,u:u});$("err").textContent="";$("ln").value="";$("lu").value="";save();renderLinks()};
+
+$("gear").onclick=function(){$("panel").classList.add("open")};
+$("close").onclick=function(){$("panel").classList.remove("open")};
+$("h24").checked=!!S.h24;$("h24").onchange=function(){S.h24=this.checked;save();render()};
+$("speed").value=String(S.speed);$("speed").onchange=function(){S.speed=parseFloat(this.value);save();render()};
+$("demo").oninput=function(){base={p:parseFloat(this.value),t:Date.now()};live=false;render()};
+
+var wl=null;
+function lock(){try{if(navigator.wakeLock){navigator.wakeLock.request("screen").then(function(x){wl=x}).catch(function(){})}}catch(e){}}
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")lock()});
+lock();
+
+renderLinks();render();setInterval(render,1000);
+})();
+</script>
+</body>
+</html>
